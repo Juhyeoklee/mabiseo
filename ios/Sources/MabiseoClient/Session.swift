@@ -86,14 +86,24 @@ public final class Session {
   }
 
   public func ask(_ text: String) async {
-    guard case .paired = phase, askId == nil else { return }
+    guard let id = begin(text) else { return }
+    await send(.ask(id: id, text: text))
+  }
+
+  public func make(item: String, count: Int) async {
+    guard let id = begin("\(item) \(count)개 만들기") else { return }
+    await send(.make(id: id, item: item, count: count))
+  }
+
+  private func begin(_ request: String) -> String? {
+    guard case .paired = phase, askId == nil else { return nil }
     let id = makeId()
     askId = id
     nextSeq = 0
     job = nil
     approvedPlan = nil
-    append(.request(text))
-    await send(.ask(id: id, text: text))
+    append(.request(request))
+    return id
   }
 
   public func approve(_ allow: Bool) async {

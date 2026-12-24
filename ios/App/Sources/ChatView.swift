@@ -7,6 +7,7 @@ struct ChatView: View {
   let pcName: String
   let leave: () -> Void
   @State private var draft = ""
+  @State private var making = false
   @State private var wasInBackground = false
   @FocusState private var typing: Bool
   @Environment(\.scenePhase) private var scenePhase
@@ -111,6 +112,13 @@ struct ChatView: View {
 
   private var composer: some View {
     HStack(spacing: 8) {
+      if !session.busy {
+        Button { making = true } label: {
+          Label("제작", systemImage: "hammer")
+        }
+        .buttonStyle(.bordered)
+        .disabled(!linked)
+      }
       TextField("할 일을 말해 주세요", text: $draft, axis: .vertical)
         .lineLimit(1...4)
         .textFieldStyle(.roundedBorder)
@@ -133,8 +141,51 @@ struct ChatView: View {
     }
     .padding()
     .background(.bar)
+    .sheet(isPresented: $making) {
+      MakeSheet { item, count in
+        making = false
+        Task { await session.make(item: item, count: count) }
+      }
+      .presentationDetents([.height(280)])
+    }
   }
 }
+
+private struct MakeSheet: View {
+  let make: (String, Int) -> Void
+  @State private var item = makeable[0]
+  @State private var count = 10
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 20) {
+      Text("무엇을 만들까요").font(.headline)
+      Picker("품목", selection: $item) {
+        ForEach(makeable, id: \.self) { Text($0) }
+      }
+      .pickerStyle(.segmented)
+      Stepper(value: $count, in: 1...999) {
+        HStack {
+          Text("개수")
+          Spacer()
+          TextField("개수", value: $count, format: .number)
+            .keyboardType(.numberPad)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 64)
+            .textFieldStyle(.roundedBorder)
+        }
+      }
+      Button { make(item, count) } label: {
+        Text("\(item) \(count)개 만들기").bold().frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.borderedProminent)
+      .controlSize(.large)
+      .disabled(!(1...999).contains(count))
+    }
+    .padding()
+  }
+}
+
+private let makeable = ["강철괴", "철괴"]
 
 private struct StatusView: View {
   let status: Status

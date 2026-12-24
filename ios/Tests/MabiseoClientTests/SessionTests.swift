@@ -177,6 +177,44 @@ func secondAskWhileBusyIsIgnored() async throws {
 }
 
 @MainActor
+@Test("make는 요청 항목을 남기고 make 메시지를 보내며, 그 id로 온 승인 요청과 event를 받는다")
+func makeSendsMake() async throws {
+  let transport = FakeTransport()
+  let session = try await pairedSession(transport: transport)
+  await session.make(item: "강철괴", count: 100)
+  #expect(session.busy)
+  #expect(try json(await transport.sent[1]) == ["type": "make", "id": "a1", "item": "강철괴", "count": 100])
+  transport.push(try fixture("approval_request"))
+  await settle { session.approval != nil }
+  #expect(session.approval?.id == "r1")
+  transport.push(try event("event.done", seq: 0))
+  await settle { !session.busy }
+  #expect(session.approval == nil)
+  #expect(session.entries.map(\.body) == [
+    .request("강철괴 100개 만들기"),
+    .agent(.done(text: "채집을 시작했다.", turns: 3, costUsd: 0.0312)),
+  ])
+}
+
+@MainActor
+@Test("진행 중이면 make도 ask도 보내지 않고, paired 전에는 make를 보내지 않는다")
+func makeWhileBusyOrUnpairedIsIgnored() async throws {
+  let transport = FakeTransport()
+  let session = try await pairedSession(transport: transport, ids: ["a1", "a2"])
+  await session.make(item: "강철괴", count: 100)
+  await session.make(item: "철괴", count: 9)
+  await session.ask("둘")
+  #expect(session.entries.count == 1)
+  #expect(await transport.sent.count == 2)
+
+  let unpaired = FakeTransport()
+  let fresh = Session(makeTransport: { unpaired })
+  await fresh.make(item: "강철괴", count: 100)
+  #expect(fresh.entries.isEmpty)
+  #expect(await unpaired.sent.isEmpty)
+}
+
+@MainActor
 @Test("approval_request가 오면 승인 대기에 실리고, 허용하면 approve가 나가고 대기가 비워진다")
 func approvalRoundTrip() async throws {
   let transport = FakeTransport()
